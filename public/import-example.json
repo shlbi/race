@@ -1,0 +1,17 @@
+[
+  {
+    "id": "replace-with-stable-source-id",
+    "title": "Your event name",
+    "date": "2027-06-05",
+    "endDate": "2027-06-05",
+    "city": "Charlotte",
+    "country": "US",
+    "region": "NC",
+    "sport": "Road",
+    "distances": "10K",
+    "url": "https://example.org/replace-with-official-race",
+    "host": "Your organization",
+    "status": "unknown",
+    "exportable": false
+  }
+]
