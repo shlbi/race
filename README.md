@@ -2,11 +2,37 @@
 
 A bilingual endurance race calendar for runners. Explore a race by date, location, distance or discipline, compare editions side by side, and save a race to an athlete passport. Each detail page links to its source so a runner can check who published the listing and where to enter.
 
-The app uses React, Vinext and a Cloudflare Worker. Cloudflare D1 stores athlete data, organizer submissions, moderation decisions and changes to the catalog. The repository includes the interface, backend, database migrations, initial race catalog and artwork.
+The React app has two deployment targets. Vercel runs native Next.js route handlers with PostgreSQL. The original private Sites installation runs Vinext on a Cloudflare Worker with D1. Both use the same catalog and race service.
 
-## Run locally
+## Deploy on Vercel
 
-Use Node.js 22.13 or newer and npm. From a fresh clone, build the app, apply the migrations in filename order to a local D1 database, then start the Worker. The following commands use a POSIX shell.
+1. Open the project connected to **shlbi/race**. Use the repository root (`.`), production branch `main`, the **Next.js** preset and **Node.js 24.x**. Turn off custom install, build and output directory overrides. The repository's [vercel.json](vercel.json) selects `npm run build:vercel`, which runs a native Next.js build. Leave the output on the Next.js default.
+2. In **Storage**, create a **Neon Postgres** database and connect it to this project for **Production**. Alternatively supply the pooled PostgreSQL connection string from your own database. Verify **Settings → Environment Variables** contains `DATABASE_URL`. For Neon, use the supplied TLS-enabled URL. The database role needs permission to create tables and indexes in a dedicated database or schema. The backend applies its initial schema on first database access. The 438 source-linked race editions ship with the app and are merged with database updates by ID.
+3. For runner sign-in, create a **GitHub OAuth App** in GitHub **Settings → Developer settings → OAuth Apps**. Use the project's stable HTTPS domain as the homepage. Set **Authorization callback URL** to `https://YOUR-PRODUCTION-DOMAIN/api/auth/callback`. Copy the client ID and client secret into Vercel. The domain must be the one visitors use for login. [Create an OAuth app](https://github.com/settings/applications/new)
+4. Set the following **Production** environment variables. Run `openssl rand -hex 32` twice for two independent random secrets. Keep all values server-side.
+
+| Variable | Value |
+| --- | --- |
+| `DATABASE_URL` | Pooled Postgres connection URL from step 2 |
+| `GITHUB_CLIENT_ID` | OAuth app client ID |
+| `GITHUB_CLIENT_SECRET` | OAuth app client secret |
+| `AUTH_SECRET` | First random secret, used to sign runner sessions |
+| `ADMIN_EMAIL` | The verified primary GitHub email of the intended administrator |
+| `CRON_SECRET` | Second random secret, used to authorize the daily production refresh |
+
+5. Deploy the latest commit on `main` after saving the settings. Redeploy after changing environment variables. Visit `/en` and `/api/catalog`. Sign in, save a race and reload your passport to verify account persistence. Scheduled refresh runs once daily at **11:00 UTC**. Official-page checks work without third-party race keys. Optional mail, partner import, translation and RunSignup credentials are listed below.
+
+For a preview with working accounts, use a separate database or database branch, secrets, and a GitHub OAuth app with a stable preview callback domain. The Vercel database starts with the bundled catalog. Existing private D1 account data, saves and later edits belong to the original installation and require a separate migration if you want them on Vercel.
+
+## Run the Vercel version locally
+
+Use Node.js 24.x. Run `npm ci`, place your development settings in `.env.local`, then run `npm run dev:vercel` and open `http://localhost:3000/en`. Use a development database and a separate GitHub OAuth app registered with `http://localhost:3000/api/auth/callback`. To exercise the production build, run `npm run build:vercel` and `npm run start:vercel`.
+
+Run `node scripts/check-vercel-auth.mjs` for the authentication checks. To run the service suite on PostgreSQL, set `PG_TEST_ADMIN_URL` to a **test** Postgres connection with the `CREATEDB` privilege and run `npm run check:service -- --postgres`. The suite creates and removes a uniquely named test database.
+
+## Run the Cloudflare version locally
+
+Use Node.js 24.x and npm. From a fresh clone, build the app, apply the migrations in filename order to a local D1 database, then start the Worker. The following commands use a POSIX shell.
 
 ```sh
 npm ci
@@ -21,7 +47,7 @@ npm start
 
 Open the local URL printed by Wrangler and visit `/en`. Apply these initial migrations once per fresh database. Use `npm run dev` for hot reload while changing the interface. Use `npm run check:service` for the isolated SQLite integration suite and `npx --no-install tsc --noEmit` for the TypeScript check.
 
-Anonymous browsing works from the bundled catalog. The original deployment gets verified visitor identities from its hosting gateway. For another host, configure a trusted authentication gateway that strips incoming identity headers and sets its own verified values before exposing signed-in features. Set `ADMIN_EMAIL` to the intended review account.
+Anonymous browsing works from the bundled catalog. The original deployment gets verified visitor identities from its hosting gateway. The Vercel version derives its identity from a signed session. Set `ADMIN_EMAIL` to the intended review account.
 
 ## Where the races came from
 
@@ -53,7 +79,7 @@ Inspect any edition in [catalog.json](lib/world/catalog.json). Its `id` identifi
 
 Seven allowlisted official event pages support a key-free refresh. When a page publishes usable evidence, the service updates the existing edition and records which facts changed. The event date and registration state are independent. A source that publishes a new date without a registration signal leaves the existing registration state intact. Other source-linked records retain their snapshot facts until an authorized import or a supported provider updates them.
 
-The detail screen can request an individual check. The deployed installation schedules an authorized empty JSON POST to `/api/source-checks` for supported upcoming events. The schedule is external to this repository. [Official page mappings](lib/world/official.js) and the [signed external checker](public/official-source-check.py) show how pages are checked. The integration suite exercises an open-to-closed transition and checks the edition count after refresh. The partner sandbox serves separately labeled fictional fixtures.
+The detail screen can request an individual check. On Vercel, the cron entry in `vercel.json` calls an authenticated route for supported upcoming events. The private Sites installation uses its own external schedule. [Official page mappings](lib/world/official.js) and the [private Sites installation’s signed external checker](public/official-source-check.py) show how pages are checked. The integration suite exercises an open-to-closed transition and checks the edition count after refresh. The partner sandbox serves separately labeled fictional fixtures.
 
 ## Optional integrations
 

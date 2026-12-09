@@ -1,4 +1,5 @@
 /* Configure Vinext, Cloudflare D1 and Vite for local and managed builds. */
+import { fileURLToPath } from "node:url";
 import vinext from "vinext";
 import { defineConfig } from "vite";
 import { readExecutionProfile } from "./scripts/execution-profile.mjs";
@@ -16,6 +17,9 @@ export default defineConfig(/* Assemble the Vinext, hosting and Worker plugins w
   const { cloudflare } = await import("@cloudflare/vite-plugin");
 
   return {
+    resolve: {
+      alias: { "#race-runtime": fileURLToPath(new URL("./worker/handler.js", import.meta.url)) },
+    },
     server: {
       host: managedLinux ? "0.0.0.0" : "127.0.0.1",
       ...(managedLinux ? { allowedHosts: ["terminal.local"] } : {}),

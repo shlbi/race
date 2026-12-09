@@ -3,14 +3,17 @@
   "version": "0.1.0",
   "private": true,
   "engines": {
-    "node": ">=22.13.0"
+    "node": "24.x"
   },
   "scripts": {
     "install:ci": "node scripts/install-ci.mjs",
     "dev": "node scripts/run-framework.mjs dev",
     "build": "node scripts/run-framework.mjs build",
     "start": "node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js dev --config dist/server/wrangler.json --local --persist-to .wrangler/state --ip 127.0.0.1 --inspector-port 0",
-    "check:service": "node --disable-warning=ExperimentalWarning scripts/check-race-service.mjs"
+    "check:service": "node --disable-warning=ExperimentalWarning scripts/check-race-service.mjs",
+    "dev:vercel": "next dev --webpack",
+    "build:vercel": "next build --webpack",
+    "start:vercel": "next start"
   },
   "dependencies": {
     "@base-ui/react": "^1.7.0",
@@ -25,6 +28,7 @@
     "lucide-react": "^1.31.0",
     "next": "16.3.4",
     "next-themes": "^0.4.6",
+    "pg": "^8.23.1",
     "radix-ui": "^1.6.7",
     "react": "19.2.6",
     "react-day-picker": "^10.0.1",
@@ -59,5 +63,8 @@
     "miniflare": {
       "sharp": "0.35.4"
     }
+  },
+  "imports": {
+    "#race-runtime": "./lib/vercel/handler.js"
   }
 }

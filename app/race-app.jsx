@@ -2,6 +2,7 @@
 "use client";
 import React, { useState, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
+import { githubAuth, signInHref } from "../lib/auth-links";
 import seed from "../lib/world/catalog.json";
 import { currencies } from "../lib/world/model";
 import { A, Btn, C, Dialog, Icon, Select, useApp } from "./ui";
@@ -315,7 +316,12 @@ function Shell({ path }) {
             >
               {lang === "en" ? "中文" : "English"}
             </Btn>
-            {me.signedIn && (
+            {me.signedIn && githubAuth && (
+              <form method="post" action="/api/auth/signout">
+                <button className="btn" type="submit">{t("Sign out", "退出登录")}</button>
+              </form>
+            )}
+            {me.signedIn && !githubAuth && (
               <a
                 className="btn"
                 target="_top"
@@ -435,8 +441,7 @@ export default function RaceApp({ initialPath }) {
     if (flight.current.has(r.id)) return;
     if (!me.signedIn) {
       location.assign(
-        "/signin-with-chatgpt?return_to=" +
-          encodeURIComponent(location.pathname + location.search),
+        signInHref(location.pathname + location.search),
       );
       return;
     }

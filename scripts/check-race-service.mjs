@@ -1,4 +1,4 @@
-/* Exercise the Worker service against an isolated SQLite database and provider fixtures. */
+/* Exercise the race service against SQLite or a disposable PostgreSQL database and provider fixtures. */
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { readFileSync, readdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -12,7 +12,8 @@ const requireFromWrangler = createRequire(
 );
 const { build } = requireFromWrangler("esbuild");
 const temp = mkdtempSync(join(tmpdir(), "worldendurance-check-"));
-const sqlite = new DatabaseSync(":memory:");
+const postgresMode = process.argv.includes("--postgres");
+const sqlite = postgresMode ? null : new DatabaseSync(":memory:");
 class Statement {
   /** Store a test SQL statement and its bound parameters. */
   constructor(query, values = []) {
@@ -37,7 +38,7 @@ class Statement {
     return { meta: { changes } };
   }
 }
-const DB = {
+const sqliteDB = {
   prepare: /* Construct a local statement for a service query. */ (q) => new Statement(q),
   /** Commit the full SQL batch or roll it back if any statement fails. */
   async batch(queries) {
@@ -53,8 +54,14 @@ const DB = {
     }
   },
 };
+let postgresFixture;
 try {
-  for (const name of readdirSync("drizzle").sort())
+  if (postgresMode) {
+    const { createPostgresFixture } = await import("./postgres-fixture.mjs");
+    postgresFixture = await createPostgresFixture();
+  }
+  const DB = postgresFixture?.db || sqliteDB;
+  if (sqlite) for (const name of readdirSync("drizzle").sort())
     sqlite.exec(readFileSync(join("drizzle", name), "utf8"));
   const out = join(temp, "service.mjs");
   await build({
@@ -251,6 +258,23 @@ try {
     const checked = await post("refresh", { id: fixture.id });
     assert.equal(checked.status, "closed");
     assert.equal(checked.time, "8:00 AM");
+    const persisted = (await as("catalog")).races.find(
+      /** Look up the refreshed edition after a new database read. */
+      (r) => r.id === fixture.id,
+    );
+    assert.equal(persisted.checkedAt, checked.checkedAt);
+    assert.equal(persisted.status, "closed");
+    const dateOnly = base.find(
+      /** Choose another supported edition whose organizer has not confirmed registration. */
+      (r) => r.id === "charlotte-10-miler-4-mile-run-2027-02-20",
+    );
+    globalThis.fetch = /** Return a dated event without registration or ticket offer data. */ async () =>
+      new Response('<script type="application/ld+json">' + JSON.stringify({
+        "@type": "SportsEvent", name: dateOnly.title, startDate: dateOnly.date,
+      }) + "</script>");
+    const dated = await post("refresh", { id: dateOnly.id });
+    assert.equal(dated.status, "unknown");
+    assert.equal(dated.registrationCheckedAt, dateOnly.registrationCheckedAt || dateOnly.checkedAt);
     assert.equal(
       (await as("catalog")).races.filter(/* Count records sharing the refreshed ID to detect duplicates. */ (r) => r.id === fixture.id).length,
       1,
@@ -262,6 +286,7 @@ try {
     "Passed: catalog identity, sign-in boundaries, private saves, passport, review timing/moderation, protected evidence, verified claims, organizer insights, idempotent import, alert delivery to inbox, submissions, partner scopes/exports/revocation and source refresh without duplicates.",
   );
 } finally {
-  sqlite.close();
+  sqlite?.close();
+  await postgresFixture?.close();
   rmSync(temp, { recursive: true, force: true });
 }

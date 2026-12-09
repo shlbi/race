@@ -1,5 +1,6 @@
 /* Race details, comparisons, personalized matches and the athlete passport. */
 "use client";
+import { githubAuth, signInHref } from "../lib/auth-links";
 import React, { useState, useEffect } from "react";
 import {
   A,
@@ -661,6 +662,15 @@ export function Passport() {
       me.favorites.some(/* Match a saved edition against the current race. */ (f) => f.race === r.id) &&
       r.date >= today() &&
       r.date <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10),
+  );
+  if (!me.signedIn) return (
+    <section className="panel form-stack">
+      <h1>{t("Runner passport", "跑者护照")}</h1>
+      <p>{t("Sign in to save races, track personal bests and choose race alerts.", "登录以收藏赛事、记录个人最佳成绩和选择赛事提醒。")}</p>
+      <a className="btn" target="_top" href={signInHref("/" + lang + "/passport")}>
+        {githubAuth ? t("Continue with GitHub", "使用 GitHub 登录") : t("Sign in", "登录")}
+      </a>
+    </section>
   );
   return (
     <>
