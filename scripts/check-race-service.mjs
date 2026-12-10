@@ -58,7 +58,7 @@ let postgresFixture;
 try {
   if (postgresMode) {
     const { createPostgresFixture } = await import("./postgres-fixture.mjs");
-    postgresFixture = await createPostgresFixture();
+    postgresFixture = await createPostgresFixture({ legacy: process.argv.includes("--legacy-schema") });
   }
   const DB = postgresFixture?.db || sqliteDB;
   if (sqlite) for (const name of readdirSync("drizzle").sort())
@@ -103,6 +103,8 @@ try {
   /** Send a JSON mutation with an explicit test caller. */
   const post = (path, body, user = "runner", status = 200) =>
     as(path, { body, user, status });
+  await post("passport", [], "runner", 400);
+  await post("passport", { name: "é".repeat(900000) }, "runner", 413);
   const base = (await as("catalog")).races;
   assert.ok(base.length > 400);
   assert.equal(new Set(base.map(/* Extract edition IDs to verify catalog uniqueness. */ (r) => r.id)).size, base.length);
@@ -201,6 +203,7 @@ try {
     "other",
     403,
   );
+  await post("request", { kind: "submit", race: active.id, event: e }, "runner", 400);
   const submission = await post(
     "request",
     { kind: "submit", event: { ...e, id: "new" }, shareRights: false },
@@ -244,6 +247,26 @@ try {
   const nativeFetch = globalThis.fetch;
   const fixture = base.find(/* Select an edition with a configured official-page reader. */ (r) => r.id === "run-run-rudolph-2026-12-19");
   try {
+    env.RSU_API_REG = "fixture";
+    env.RSU_API_REG_SECRET = "fixture";
+    const runId = "rsu-129258";
+    const runSource = base.find(/** Find the seeded RunSignup example. */ (item) => item.id === runId);
+    const providerRace = { race_id: "129258", is_registration_open: "F", next_date: runSource.date };
+    globalThis.fetch = /** Return registration details from a simulated RunSignup lookup. */ async (_url, options) => {
+      assert.equal(options.redirect, "manual");
+      return Response.json({ race: providerRace });
+    };
+    const runChecked = await post("refresh", { id: runId });
+    assert.equal(runChecked.status, "closed");
+    const updatedCatalog = (await as("catalog")).races;
+    assert.equal(updatedCatalog.length, catalog.length + 1);
+    const updatedRun = updatedCatalog.find(/** Verify the stored result in an independent read. */ (item) => item.id === runId);
+    assert.equal(updatedRun.status, "closed");
+    assert.equal(updatedRun.registrationCheckedAt, runChecked.checkedAt);
+    delete providerRace.is_registration_open;
+    assert.equal((await post("refresh", { id: runId })).registrationCheckedAt, runChecked.checkedAt);
+    providerRace.next_date = "2032-03-01";
+    await post("refresh", { id: runId }, "runner", 409);
     globalThis.fetch = /* Simulate an explicit sold-out signal from the official page. */ async () =>
       new Response(
         '<script type="application/ld+json">' +
@@ -279,6 +302,14 @@ try {
       (await as("catalog")).races.filter(/* Count records sharing the refreshed ID to detect duplicates. */ (r) => r.id === fixture.id).length,
       1,
     );
+    let organizerCalls = 0;
+    globalThis.fetch = /** Return a moved event page belonging to a different organizer. */ async (_url, init) => {
+      organizerCalls++;
+      assert.equal(init.redirect, "manual");
+      return Response.redirect("https://example.org/event");
+    };
+    await post("refresh", { id: "umstead-100-2027-04-03" }, "runner", 502);
+    assert.equal(organizerCalls, 1);
   } finally {
     globalThis.fetch = nativeFetch;
   }

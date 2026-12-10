@@ -1,0 +1,13 @@
+/* A compact sign-in form with large touch targets and readable inline feedback. */
+.card { width: min(100%, 28rem); margin: clamp(1.5rem, 8vh, 6rem) auto; padding: clamp(1.4rem, 4vw, 2.4rem); background: white; border: 1px solid #e5e4e0; border-radius: 1.5rem; box-shadow: 0 12px 42px rgba(37, 37, 34, .05); }
+.icon { width: 3rem; height: 3rem; display: grid; place-items: center; margin-bottom: 1.1rem; background: #f0f3ea; color: #425337; border-radius: 1rem; }
+.card h1 { margin: 0; font-size: clamp(1.65rem, 4vw, 2.2rem); line-height: 1.1; letter-spacing: -.04em; }
+.card > p { color: #595a53; margin: .85rem 0 1.5rem; overflow-wrap: anywhere; }
+.form { display: grid; gap: 1rem; }
+.form label { display: grid; gap: .35rem; font-weight: 600; }
+.form input { width: 100%; min-height: 3rem; border: 1px solid #cbccc3; border-radius: .65rem; padding: .6rem .85rem; background: #fff; }
+.form input:focus-visible, .actions button:focus-visible { outline: 2px solid #536b40; outline-offset: 2px; }
+.form p { margin: 0; font-size: .9rem; }
+.form [role="alert"] { color: #952e25; }
+.actions { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .6rem; margin-top: 1rem; }
+.actions button { min-height: 2.75rem; padding: 0 .15rem; border: none; background: none; text-decoration: underline; cursor: pointer; }

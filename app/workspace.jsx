@@ -372,7 +372,7 @@ export function Organizer({ mode, org = true }) {
 }
 /** Provide authorized staff with review, import and partner-key controls. */
 export function Admin() {
-  const { t, me, api, notify, reload, refreshCatalog, all } = useApp();
+  const { t, me, api, notify, reload, refreshCatalog, all, explainFeature } = useApp();
   const [enrichId, EnrichId] = useState("");
   const [desk, D] = useState(null),
     [err, E] = useState(""),
@@ -581,8 +581,8 @@ export function Admin() {
                 <RacePicker rows={all} value={enrichId} onChange={EnrichId} />
               </Field>
               <Btn
-                disabled={busy || !desk.connections.ai || !enrichId}
-                onClick={/* Request a reviewable bilingual draft for one race. */ () => run("enrich", { id: enrichId })}
+                disabled={busy || (desk.connections.ai && !enrichId)}
+                onClick={/* Request a reviewable bilingual draft for one race. */ () => desk.connections.ai ? run("enrich", { id: enrichId }) : explainFeature("ai")}
               >
                 {desk.connections.ai
                   ? t("Generate draft", "生成草稿")
@@ -612,8 +612,9 @@ export function Admin() {
               </Field>
               <Btn
                 icon="refresh"
-                disabled={busy || !desk.connections.world}
+                disabled={busy}
                 onClick={/* Import a feed page and advance the cursor when more records exist. */ async () => {
+                  if (!desk.connections.world) return explainFeature("world");
                   const r = await run("sync", { page });
                   if (r?.hasMore) P(page + 1);
                 }}

@@ -1,6 +1,7 @@
 /* Race details, comparisons, personalized matches and the athlete passport. */
 "use client";
-import { githubAuth, signInHref } from "../lib/auth-links";
+import { emailAuth, signInHref } from "../lib/auth-links";
+import { UnavailablePage } from "./availability";
 import React, { useState, useEffect } from "react";
 import {
   A,
@@ -46,22 +47,25 @@ export function Detail({ id }) {
     [rating, S] = useState(""),
     [err, E] = useState("");
   useEffect(/* Record a view and load approved community notes when the edition changes. */ () => {
-    api("engagement", { id, kind: "view" }).catch(/* Keep view tracking failures from interrupting the race page. */ () => {});
+    if (!r) return;
+    if (me.signedIn) api("engagement", { id, kind: "view" }).catch(/* Keep view tracking failures from interrupting the race page. */ () => {});
     api("community?id=" + encodeURIComponent(id))
       .then(P)
       .catch(/* Show the community-loading error beside the reviews. */ (e) => E(e.message));
-  }, [id]);
-  if (!r)
-    return (
-      <Empty title={t("Race unavailable", "未找到赛事")}>
-        <A to="/">{t("Race calendar", "赛事日历")}</A>
-      </Empty>
-    );
+  }, [id, !!r, me.signedIn]);
+  if (!r && a.catalogMode === "loading") {
+    return <p className="availability-page" role="status">{t("Looking up this race…", "正在查找赛事…")}</p>;
+  }
+  if (!r) return <UnavailablePage kind={a.catalogMode === "error" ? "offline" : "race"} />;
   const finished = (r.endDate || r.date) < today(),
     known = refresh || r;
   const time =
     r.time || t("See organizer for start time", "开始时间请查看主办方信息");
   const official = safeLink(r.url);
+  const sourceLink = safeLink(r.sourceUrl) || official;
+  const entry = !finished && ["open", "waitlist"].includes(known.status)
+    ? safeLink(r.registerUrl) || official
+    : official;
   const checkable =
     [
       "run-run-rudolph-2026-12-19",
@@ -202,13 +206,11 @@ export function Detail({ id }) {
             </summary>
             <p>
               {t("Source", "来源")} ·{" "}
-              <a
-                href={safeLink(r.sourceUrl) || official}
-                target="_blank"
-                rel="noreferrer"
-              >
-                {r.source}
-              </a>
+              {sourceLink ? (
+                <a href={sourceLink} target="_blank" rel="noreferrer">{r.source}</a>
+              ) : (
+                r.source || t("Source link pending", "来源链接待补充")
+              )}
               <br />
               {t("Checked", "核验时间")} · {stamp}
               <br />
@@ -321,12 +323,12 @@ export function Detail({ id }) {
                 {registrationStamp ? prettyDate(registrationStamp, lang) : "—"}
               </small>
             </div>
-            {official && (
+            {entry ? (
               <a
                 className="btn primary wide"
-                href={official}
+                href={entry}
                 onClick={/* Record an outbound registration click without delaying navigation. */ () =>
-                  api("engagement", { id, kind: "entry" }).catch(/* Allow the registration link to proceed if analytics fail. */ () => {})
+                  me.signedIn && api("engagement", { id, kind: "entry" }).catch(/* Allow the registration link to proceed if analytics fail. */ () => {})
                 }
                 target="_blank"
                 rel="noreferrer"
@@ -340,6 +342,10 @@ export function Detail({ id }) {
                     : t("Official registration", "官方报名")}
                 <Icon name="external" size={16} />
               </a>
+            ) : (
+              <Btn tone="wide subtle" icon="link" onClick={/* Explain how to proceed when the organizer supplied no URL. */ () => a.explainFeature("registration", r)}>
+                {t("Registration information", "报名信息")}
+              </Btn>
             )}
             {checkable && (
               <Btn
@@ -347,6 +353,10 @@ export function Detail({ id }) {
                 tone="wide subtle"
                 disabled={work}
                 onClick={/* Recheck the provider and reload the catalog after a successful update. */ async () => {
+                  if (/^rsu-/.test(id) && me.features?.runsignup === false) {
+                    a.explainFeature("runsignup", r);
+                    return;
+                  }
                   W(true);
                   try {
                     const info = await api("refresh", { id });
@@ -632,7 +642,7 @@ export function Match() {
 }
 /** Edit athlete preferences and show upcoming reminders and subscribed changes. */
 export function Passport() {
-  const { t, me, reload, all, api, notify, lang, params } = useApp();
+  const { t, me, reload, all, api, notify, lang, params, explainFeature } = useApp();
   const [p, P] = useState(me.profile || {});
   useEffect(/* Refresh the editable profile after server state changes. */ () => P(me.profile || {}), [me.profile]);
   const fields = p.alertFields || [
@@ -668,7 +678,7 @@ export function Passport() {
       <h1>{t("Runner passport", "跑者护照")}</h1>
       <p>{t("Sign in to save races, track personal bests and choose race alerts.", "登录以收藏赛事、记录个人最佳成绩和选择赛事提醒。")}</p>
       <a className="btn" target="_top" href={signInHref("/" + lang + "/passport")}>
-        {githubAuth ? t("Continue with GitHub", "使用 GitHub 登录") : t("Sign in", "登录")}
+        {emailAuth ? t("Continue with email", "使用邮箱登录") : t("Sign in", "登录")}
       </a>
     </section>
   );
@@ -765,7 +775,10 @@ export function Passport() {
             <input
               type="checkbox"
               checked={!!p.emailAlerts}
-              onChange={/* Update the explicit email-delivery preference. */ (e) => P({ ...p, emailAlerts: e.target.checked })}
+              onChange={/* Show delivery availability before opting into mail; always allow opt-out. */ (e) => {
+                if (e.target.checked && me.features?.mail === false) explainFeature("mail");
+                else P({ ...p, emailAlerts: e.target.checked });
+              }}
             />
             {t(
               "Email my signed-in address when delivery is connected",

@@ -1837,3 +1837,18 @@ dialog::backdrop {
     animation: none !important;
   }
 }
+
+.availability-page {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  text-align: center;
+  min-height: 48vh;
+  padding: 48px 20px;
+}
+.availability-page h1 { margin: 18px 0 0; font-size: clamp(1.8rem, 5vw, 2.65rem); letter-spacing: -.04em; }
+.availability-page p, .feature-notice p { max-width: 44ch; color: #535650; line-height: 1.6; }
+.availability-icon { display: inline-grid; place-items: center; width: 58px; height: 58px; border-radius: 18px; background: #edf1e8; color: #41563b; }
+.availability-page .btn { margin-top: 8px; }
+.feature-notice { padding: 12px 0; }
+.feature-notice .btn { margin: 4px 8px 0 0; }

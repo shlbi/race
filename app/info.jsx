@@ -2,6 +2,7 @@
 "use client";
 import React from "react";
 import { A, Icon, PageHead, useApp } from "./ui";
+import { UnavailablePage } from "./availability";
 import { rateDate } from "../lib/world/model";
 const roles = [
   "Software Engineer",
@@ -31,15 +32,7 @@ export function Info({ path }) {
     "/coverage": t("Launch readiness", "上线准备"),
     "/copyright": t("Copyright & corrections", "版权与更正"),
   }[path];
-  if (!title)
-    return (
-      <>
-        <PageHead title={t("Page not found", "未找到页面")} />
-        <A className="btn dark" to="/">
-          {t("Back to calendar", "返回日历")}
-        </A>
-      </>
-    );
+  if (!title) return <UnavailablePage />;
   /** Link an information card to its corresponding workflow. */
   const Tile = ({ icon, title, copy, to }) => (
     <A className="feature-tile" to={to}>

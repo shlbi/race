@@ -2,14 +2,16 @@
 "use client";
 import React, { useState, useEffect, useRef } from "react";
 import { flushSync } from "react-dom";
-import { githubAuth, signInHref } from "../lib/auth-links";
+import { emailAuth, signInHref } from "../lib/auth-links";
 import seed from "../lib/world/catalog.json";
 import { currencies } from "../lib/world/model";
 import { A, Btn, C, Dialog, Icon, Select, useApp } from "./ui";
 import { Discovery } from "./discover";
 import { Compare, Detail, Match, Passport } from "./athlete";
 import { Organizer, Admin } from "./workspace";
+import { FeatureNotice, UnavailablePage } from "./availability";
 import { Info } from "./info";
+import { RunnerLogin } from "./runner-login";
 const guest = {
   signedIn: false,
   admin: false,
@@ -101,10 +103,22 @@ function Shell({ path }) {
     currency,
     setCurrency,
     changeLanguage,
+    notify,
     navkey,
   } = useApp();
   const [menu, M] = useState(false);
   useEffect(/* Close the mobile menu after navigation. */ () => M(false), [navkey]);
+  /** End the email session and keep recoverable provider errors inside the runner interface. */
+  async function signOut(event) {
+    event.preventDefault();
+    try {
+      const response = await fetch("/api/auth/signout", { method: "POST", headers: { Accept: "application/json" } });
+      if (!response.ok) throw new Error("unavailable");
+      window.location.assign("/" + lang);
+    } catch {
+      notify(t("Sign-out is temporarily unavailable. Please try again.", "退出登录暂不可用，请稍后再试。"));
+    }
+  }
   const nav = [
     ["/", t("Discover", "探索"), "discover"],
     ["/saved", t("Saved", "收藏"), "save"],
@@ -166,16 +180,24 @@ function Shell({ path }) {
     screen = <Discovery map initialFilters={filters} />;
   else if (path === "/events/compare") screen = <Compare />;
   else if (path === "/events/recommend") screen = <Match />;
-  else if (/^\/events\/[^/]+$/.test(path))
-    screen = <Detail id={decodeURIComponent(path.slice(8))} />;
+  else if (/^\/events\/[^/]+$/.test(path)) {
+    try {
+      screen = <Detail id={decodeURIComponent(path.slice(8))} />;
+    } catch {
+      screen = <UnavailablePage kind="race" />;
+    }
+  }
+  else if (emailAuth && ["/login", "/register"].includes(path)) screen = <RunnerLogin />;
   else if (["/passport", "/login", "/register", "/profile"].includes(path))
     screen = <Passport />;
-  else if (path === "/organizer" || path.startsWith("/organizer/"))
+  else if (path === "/organizer" || path === "/organizer/certification")
     screen = (
       <Organizer
         mode={path === "/organizer/certification" ? "verification" : undefined}
       />
     );
+  else if (["/organizer/billing", "/organizer/campaigns", "/organizer/promotion"].includes(path))
+    screen = <UnavailablePage kind="organizer" />;
   else if (path === "/partner/request")
     screen = <Organizer org={false} mode="partner" />;
   else if (path === "/copyright/request")
@@ -316,12 +338,12 @@ function Shell({ path }) {
             >
               {lang === "en" ? "中文" : "English"}
             </Btn>
-            {me.signedIn && githubAuth && (
-              <form method="post" action="/api/auth/signout">
+            {me.signedIn && emailAuth && (
+              <form method="post" action="/api/auth/signout" onSubmit={signOut}>
                 <button className="btn" type="submit">{t("Sign out", "退出登录")}</button>
               </form>
             )}
-            {me.signedIn && !githubAuth && (
+            {me.signedIn && !emailAuth && (
               <a
                 className="btn"
                 target="_top"
@@ -344,7 +366,9 @@ export default function RaceApp({ initialPath }) {
     [me, Me] = useState(guest),
     [currency, Cur] = useState("USD"),
     [notice, N] = useState(""),
-    [loadError, F] = useState("");
+    [missingFeature, setMissingFeature] = useState(null),
+    [loadError, F] = useState(""),
+    [catalogMode, setCatalogMode] = useState("loading");
   const timer = useRef(null);
   const locationPath = address.split("?")[0];
   const lang = /^\/(zh|cn)(\/|$)/.test(locationPath) ? "zh" : "en";
@@ -354,6 +378,10 @@ export default function RaceApp({ initialPath }) {
   const t = (a, b) => (lang === "zh" ? b : a);
   /** Build a site-relative link in the current language. */
   const href = (p) => "/" + lang + (p === "/" ? "" : p);
+  /** Keep the runner's current page and form state while explaining an unavailable action. */
+  function explainFeature(feature, race) {
+    setMissingFeature({ feature, race });
+  }
   /** Show a temporary message and replace any existing dismissal timer. */
   function notify(s) {
     N(s);
@@ -391,10 +419,17 @@ export default function RaceApp({ initialPath }) {
       headers: data ? { "Content-Type": "application/json" } : {},
       body: data ? JSON.stringify(data) : undefined,
     });
-    const content = await res
-      .json()
-      .catch(/* Supply a readable error if the server response is not JSON. */ () => ({ error: "The server returned an unreadable response." }));
-    if (!res.ok) throw Error(content.error || "Request failed");
+    const content = await res.json().catch(/* Mark an unexpected HTML or empty response as a service failure. */ () => null);
+    if (!res.ok || content == null) {
+      if (content?.code === "FEATURE_NOT_READY") {
+        const feature = ["runsignup", "ai", "world"].includes(content.feature) ? content.feature : "accountData";
+        if (data && key !== "engagement") {
+          explainFeature(feature, all.find(/* Find the organizer link for the requested edition. */ (race) => race.id === data.id));
+        }
+        throw Error(t("This feature isn’t ready yet.", "这项功能尚未开放。"));
+      }
+      throw Error(content?.error || t("The service couldn’t complete the request. Please try again.", "服务暂时无法完成请求，请重试。"));
+    }
     return content;
   }
   /** Reload the signed-in user's private state. */
@@ -405,9 +440,15 @@ export default function RaceApp({ initialPath }) {
   };
   /** Replace the local catalog with the latest server records. */
   const refreshCatalog = async () => {
-    const result = await api("catalog");
-    All(result.races);
-    return result;
+    try {
+      const result = await api("catalog");
+      All(result.races);
+      setCatalogMode(result.mode === "snapshot" ? "snapshot" : "live");
+      return result;
+    } catch (error) {
+      setCatalogMode("error");
+      throw error;
+    }
   };
   useEffect(/* Load preferences and server data, then subscribe to browser navigation. */ () => {
     /** Restore the location and saved scroll position on history changes. */
@@ -511,10 +552,16 @@ export default function RaceApp({ initialPath }) {
         api,
         reload,
         refreshCatalog,
+        catalogMode,
+        explainFeature,
         share,
       }}
     >
       <Shell path={path} />
+      {missingFeature && <FeatureNotice {...missingFeature} close={/* Return to the interrupted action. */ () => setMissingFeature(null)} />}
+      {catalogMode === "snapshot" && !loadError && (
+        <div className="service-note" role="status">{t("Published race calendar · Live updates aren’t connected yet.", "已发布的赛事日历 · 实时更新尚未接入。")}</div>
+      )}
       {loadError && (
         <div className="service-note" role="status">
           {t(
