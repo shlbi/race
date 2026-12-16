@@ -76,13 +76,24 @@ function saveBtn(i,css=''){
  return btn('save:'+i,icon('bookmark',18)+(css.includes('full')?(selected?'Saved':'Save race'):''),'mark '+css+(selected?' marked':''),selected?'Remove from saved':'Save race','aria-pressed="'+selected+'"');
 }
 // Persist the saved race and update any matching controls.
-function toggleSave(i){
+const savingRaces=new Set();
+// Persist signed-in favorites before updating their visible state.
+async function toggleSave(i){
+ if(savingRaces.has(i))return;
+ if(runner?.signedIn){
+  savingRaces.add(i);
+  try{
+   const response=await fetch('/api/favorite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:catalog[i].id,saved:!saved.has(i),alerts:false})});
+   if(!response.ok)throw Error();
+  }catch{toast('Could not update your saved races. Please try again.');return}
+  finally{savingRaces.delete(i)}
+ }
  saved.has(i)?saved.delete(i):saved.add(i);
- try{localStorage.setItem('we-study-saved',JSON.stringify([...saved]))}catch{}
+ if(!runner?.signedIn)try{localStorage.setItem('we-study-saved',JSON.stringify([...saved]))}catch{}
  updateSavedCount();
  all('[data-act="save:'+i+'"]').forEach(/* Update every visible copy of this bookmark. */ el=>el.outerHTML=saveBtn(i,el.classList.contains('full')?'full':''));
  if(view==='saved')showSaved();
- if(modal.open){const msg=modal.querySelector('.saveMessage');if(msg)msg.textContent=saved.has(i)?'Saved on this device':'Removed from saved'}
+ if(modal.open){const msg=modal.querySelector('.saveMessage');if(msg)msg.textContent=saved.has(i)?(runner?.signedIn?'Saved to your account':'Saved on this device'):'Removed from saved'}
  else toast(saved.has(i)?'Race saved':'Removed from saved');
 }
 // Compose a race preview for the directory.

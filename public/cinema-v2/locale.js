@@ -4,6 +4,8 @@ const cinemaLocale=(/* Keep locale settings and translation state private. */ ()
  const key='we-cinema-language';
  let current='en',started=false;
  try{if(localStorage.getItem(key)==='zh')current='zh'}catch{}
+ if(/^\/zh(?:\/|$)/.test(location.pathname))current='zh';
+ if(/^\/en(?:\/|$)/.test(location.pathname))current='en';
  const words=new Map(Object.entries({
   ...platformLabels,...partnersLabels,...accountLabels,...organizerLabels,
   'Course type':'赛道类型','Any course':'全部赛道','Max climb (m)':'最大爬升（米）','Claim this race':'认领这场赛事',

@@ -110,6 +110,6 @@ See the [operational handoff](public/launch-handoff.md) for contributor access, 
 
 ## WorldEndurance Cinema v2
 
-Open `/cinema-v2.html` on the running site. For a standalone preview run `python3 -m http.server 8080 --directory public` and visit http://localhost:8080/cinema-v2.html. Serve the entire public directory so the scripts, fonts, videos and map layers load.
+Open the site root, `/en` or `/zh`. Next.js serves Cinema for public pages and keeps the API, static assets and staff admin routes separate. For a standalone preview run `python3 -m http.server 8080 --directory public` and visit http://localhost:8080/cinema-v2.html. Serve the entire public directory so the scripts, fonts, videos and map layers load.
 
-Cinema uses a local snapshot of 438 race editions. Its accounts, saved events and organizer tools are browser previews. The original homepage and Supabase routes remain separate. See the credits in the HTML for media and map attribution.
+Cinema uses a local snapshot of 438 race editions. Cinema checks the API for updated availability and pricing on matching editions. Email sign-in and account bookmarks require the configured Supabase service. Guest profiles, guest bookmarks and organizer previews use local browser storage. See the credits in the HTML for media and map attribution.

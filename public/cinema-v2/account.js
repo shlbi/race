@@ -74,7 +74,7 @@ function accountLogin(){
  <div class="acButtons">${btn('acctOpen',resume+icon('arrow-right',17),'solid')}
  ${accountProfile?'':btn('page:register','Create a local profile','outline')}</div>
  <div class="acDivider">Online sign-in</div>
- <div class="acButtons">${btn('acctService',icon('mail',17)+'Email, phone or username','outline')}
+ <div class="acButtons">${btn('acctEmail',icon('mail',17)+'Continue with email','outline')}
  <div class="acProviders">${btn('acctService:google','Google','outline')}${btn('acctService:wechat','WeChat','outline')}${btn('acctService:qq','QQ','outline')}</div></div>
  ${btn('page:forgot','Forgot password?','acLink')}`;
 }
@@ -172,7 +172,7 @@ function accountView(){
  const warning=accountPersistent?'':'<p class="acWarning" role="status">Storage is unavailable. Changes to your profile last only while this page is open.</p>';
  root.innerHTML=`<section class="acPage${passport?' acPassport':''}">
  <div class="acBody"><div class="acKicker">${icon(passport?'medal':'footprints',16)}${passport||view==='register'?'Runner passport':'Runner account'}</div>
- ${warning}${render()}</div><div class="acFilm" aria-hidden="true"><img src="${photo}" alt=""></div>
+ ${warning}${runner?.signedIn?'<h1>Signed in</h1><div class="acButtons">'+btn('saved','Saved races','solid')+btn('acctSignout','Sign out','outline')+'</div>':render()}</div><div class="acFilm" aria-hidden="true"><img src="${photo}" alt=""></div>
  </section>${foot()}`;
  const form=$('#acProfile');
  if(form)form.onsubmit=accountSave;
@@ -180,6 +180,8 @@ function accountView(){
 
 // Dispatch local profile controls, keeping bookmarks and race reviews independent.
 function accountAction(key,value,control){
+ if(key==='acctEmail')return onlineLogin();
+ if(key==='acctSignout')return onlineLogout();
  switch(key){
  case 'acctService':accountUnavailable(value==='alerts');break;
  case 'acctOpen':
@@ -196,4 +198,44 @@ function accountAction(key,value,control){
   }
   accountStored=false;accountProfile=null;updateAccountLabel();go('login');break;
  }
+}
+
+// Use the existing Supabase email-code endpoints without exposing tokens to the page.
+function onlineLogin(){
+ showDialog('acEditor','<h2>Email sign-in</h2><form class="acForm"><label class="field">Email<input type="email" autocomplete="email" required maxlength="254"></label><p role="status"></p><button class="solid">Send code</button></form>','Email sign-in');
+ const form=modal.querySelector('form'),input=form.querySelector('input'),button=form.querySelector('button'),status=form.querySelector('p');
+ let email='';
+ input.focus();
+ // Exchange the emailed code for a server-managed session.
+ form.onsubmit=async function submitEmail(event){
+  event.preventDefault();
+  if(button.disabled)return;
+  button.disabled=true;
+  const value=input.value.trim();
+  try{
+   const response=await fetch('/api/auth/'+(email?'verify':'code'),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(email?{email,code:value}:{email:value})});
+   if(!response.ok){
+    status.textContent=response.status===429?'Please wait before trying again.':response.status===503?'Email sign-in is unavailable right now.':email?'Check your code and try again.':'Check your email address and try again.';
+    return;
+   }
+   if(email){
+    const target=new URLSearchParams(location.search).get('return_to');
+    location.replace(target&&/^\/(en|zh)([/?#]|$)/.test(target)&&!target.includes('\\')?target:cinemaPath('saved'));
+    return;
+   }
+   email=value;
+   input.parentNode.firstChild.textContent='Verification code';
+   input.type='text';input.inputMode='numeric';input.autocomplete='one-time-code';input.pattern='[0-9]{6,10}';input.maxLength=10;input.value='';
+   status.textContent='Enter the code sent to '+email;button.textContent='Verify code';input.focus();
+  }catch{status.textContent='Connection failed. Please try again.'}
+  finally{button.disabled=false}
+ };
+}
+// Clear the server session and reload with device-only bookmarks.
+async function onlineLogout(){
+ try{
+  const response=await fetch('/api/auth/signout',{method:'POST',headers:{Accept:'application/json'}});
+  if(response.ok){location.replace('/');return}
+ }catch{}
+ toast('Could not sign out. Please try again.');
 }

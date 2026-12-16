@@ -81,7 +81,7 @@ function go(next,configure,back=null){
  document.title='WorldEndurance · '+pageTitles[view];
  root.replaceChildren();window.scrollTo({top:0,behavior:'instant'});
  screens[view]();
- if(!back){try{if(ready)history.pushState(snapshot(),'');else history.replaceState(snapshot(),'')}catch{}}
+ if(!back){try{if(ready)history.pushState(snapshot(),'',cinemaPath(next));else history.replaceState(snapshot(),'')}catch{}}
  if(ready)root.focus({preventScroll:true});
  if(back){window.scrollTo({top:back.y,behavior:'instant'});updateScene();queueSheets()}
  ready=true;
@@ -150,4 +150,67 @@ function handleAction(e){
 document.addEventListener('click',handleAction);
 window.addEventListener('popstate',/* Restore page state only for entries created by this document. */ event=>{if(event.state?.view)go(event.state.view,null,event.state)});
 if('scrollRestoration' in history)history.scrollRestoration='manual';
-header();go('home');startLanguage();
+// Preserve previously shared paths and give each Cinema screen a reloadable URL.
+const cinemaRoutes={
+ '':'home',events:'explore','events/map':'atlas','events/past':'archive',
+ 'events/compare':'compare','events/recommend':'match',passport:'account',
+ organizer:'center','organizer/certification':'claim','organizers/plans':'plans',
+ 'data/api':'api',coverage:'sources',search:'explore',profile:'account',
+ 'partner/request':'data','copyright/request':'copyright',journal:'blog',
+ calendar:'explore',timeline:'explore',map:'atlas',races:'explore',
+ 'organizer/billing':'center','organizer/campaigns':'center','organizer/promotion':'center'
+};
+// Keep the current language when navigating between pages.
+function cinemaPath(screen){
+ const slug=screen==='explore'&&['calendar','timeline'].includes(layout)?layout:
+   Object.keys(cinemaRoutes).find(/* Prefer the first canonical route. */ key=>cinemaRoutes[key]===screen)??screen;
+ return '/'+language()+(slug?'/'+slug:'');
+}
+// Open the requested view on a direct visit, including bookmarks from the previous app.
+function openCinema(){
+ const path=location.pathname.replace(/^\/(?:en|zh)(?=\/|$)/,'').replace(/^\/|\/$/g,'');
+ const params=new URLSearchParams(location.search);
+ const screen=Object.hasOwn(cinemaRoutes,path)?cinemaRoutes[path]:Object.hasOwn(screens,path)?path:null;
+ const race=!screen&&/^events\/[^/]+$/.test(path);
+ header();
+ go(screen||(race?'explore':'home'),/* Restore the requested directory layout and filters. */ ()=>{
+  if(path==='calendar'||path==='timeline')layout=path;
+  query=params.get('q')||params.get('query')||'';
+  sport=params.get('sport')||'';
+  distance=params.get('distance')||'';
+ });
+ startLanguage();
+ if(race){
+  const index=catalog.findIndex(/* Match stable IDs even after the catalog order changes. */ r=>encodeURIComponent(r.id)===path.slice(7));
+  if(index>=0)detail(index);else toast('Race unavailable. Try searching by name.');
+ }
+}
+let runner=null;
+// Match server records by ID without shifting the artwork and saved race indexes.
+async function loadCinema(){
+ const [profile,listing]=await Promise.allSettled(['/api/me','/api/catalog'].map(
+  /* Bound startup delay when the service is unavailable. */
+  async url=>{
+   const response=await fetch(url,{cache:'no-store',signal:AbortSignal.timeout(2500)});
+   if(response.ok)return response.json();
+  }
+ ));
+ runner=profile.value;
+ if(runner?.signedIn){
+  const ids=new Set(runner.favorites.map(/* Read the saved race ID. */ item=>item.race));
+  saved=new Set();
+  for(const race of catalog)if(ids.has(race.id))saved.add(race.i);
+ }
+ if(listing.value?.mode!=='snapshot'&&Array.isArray(listing.value?.races)){
+  const latest=new Map(listing.value.races.map(/* Look up server updates by stable ID. */ race=>[race.id,race]));
+  for(const race of catalog){
+   const current=latest.get(race.id);
+   if(!current)continue;
+   race.status=current.status||'unknown';
+   race.checkedAt=current.checkedAt||null;
+   race.price=current.price;race.currency=current.currency;
+  }
+ }
+ openCinema();
+}
+loadCinema();
