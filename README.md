@@ -107,3 +107,9 @@ Keep credentials in server-side secret settings. The bundled catalog and seven o
 Source files include a file header and a comment before each function, including callbacks. JSON manifests and datasets use standard JSON syntax. The lockfile, binary artwork and license texts retain their original formats.
 
 See the [operational handoff](public/launch-handoff.md) for contributor access, migration requirements, private workflow coverage and checks before a production cutover. The incumbent's complete catalog, accounts and organizer history require an authorized migration.
+
+## WorldEndurance Cinema v2
+
+Open `/cinema-v2.html` on the running site. For a standalone preview run `python3 -m http.server 8080 --directory public` and visit http://localhost:8080/cinema-v2.html. Serve the entire public directory so the scripts, fonts, videos and map layers load.
+
+Cinema uses a local snapshot of 438 race editions. Its accounts, saved events and organizer tools are browser previews. The original homepage and Supabase routes remain separate. See the credits in the HTML for media and map attribution.
